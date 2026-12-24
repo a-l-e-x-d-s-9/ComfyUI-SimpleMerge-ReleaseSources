@@ -111,9 +111,30 @@ class SourceRelease(unittest.TestCase):
                 "model": ["3", 0], "clip": ["4", 0], "vae": ["1", 2], "seed": 1}},
         }
 
-    def execute(self, executor, outputs=("5",)):
-        executor.execute(copy.deepcopy(self.prompt), str(uuid.uuid4()), execute_outputs=list(outputs))
-        self.assertTrue(executor.success, executor.status_messages)
+    def execute(self, executor, outputs=("5",), inspect_cache=None):
+        def execute_prompt():
+            return executor.execute(copy.deepcopy(self.prompt), str(uuid.uuid4()),
+                                    execute_outputs=list(outputs)) or executor
+
+        cache = executor.caches.outputs
+        # Recent ComfyUI versions discard the per-prompt lookup table at end_prompt.
+        if inspect_cache and hasattr(cache, "end_prompt"):
+            finish = cache.end_prompt
+
+            def inspect_and_finish():
+                try:
+                    inspect_cache(cache)
+                finally:
+                    finish()
+
+            with mock.patch.object(cache, "end_prompt", inspect_and_finish):
+                run = execute_prompt()
+        else:
+            run = execute_prompt()
+            if inspect_cache:
+                inspect_cache(cache)
+        self.assertTrue(run.success, run.status_messages)
+        return run
 
     def test_sources_collected_vae_kept_three_generations_both_caches(self):
         for policy in (execution.CacheType.CLASSIC, execution.CacheType.RAM_PRESSURE):
@@ -123,26 +144,33 @@ class SourceRelease(unittest.TestCase):
                 self.prompt["5"]["inputs"]["seed"] = 1
                 executor = execution.PromptExecutor(Server(), cache_type=policy,
                                                     cache_args={"ram": 1., "ram_inactive": 1.})
-                self.execute(executor)
+
+                final = []
+
+                def inspect(cache):
+                    self.assertIsNone(cache.get_local("1"))
+                    self.assertIsNone(cache.get_local("1", 0))
+                    self.assertIsNone(cache.get_local("1", 1))
+                    self.assertIsNotNone(cache.get_local("1", 2))
+                    model = cache.get_local("3").outputs[0][0]
+                    if final:
+                        self.assertIs(model, final[0])
+                    else:
+                        final.append(model)
+
+                self.execute(executor, inspect_cache=inspect)
                 gc.collect()
                 self.assertEqual(Source.calls, 2)
                 self.assertTrue(all(ref() is None for ref in Source.refs))
-                cache = executor.caches.outputs
-                self.assertIsNone(cache.get_local("1"))
-                self.assertIsNone(cache.get_local("1", 0))
-                self.assertIsNone(cache.get_local("1", 1))
-                self.assertIsNotNone(cache.get_local("1", 2))
-                final = cache.get_local("3").outputs[0][0]
                 for seed in (2, 3):
                     self.prompt["5"]["inputs"]["seed"] = seed
-                    self.execute(executor)
+                    run = self.execute(executor, inspect_cache=inspect)
                     self.assertEqual(Source.calls, 2)
-                    self.assertIs(cache.get_local("3").outputs[0][0], final)
-                    cached = next(data["nodes"] for event, data in executor.status_messages if event == "execution_cached")
+                    cached = next(data["nodes"] for event, data in run.status_messages if event == "execution_cached")
                     self.assertTrue({"3", "4"}.issubset(cached))
                     self.assertNotIn("1", cached)
                 self.assertEqual(Consumer.calls, 3)
-                del final, executor, cache
+                del final, executor
                 gc.collect()
 
     def test_other_branch_finishes_before_source_is_released(self):
@@ -166,10 +194,13 @@ class SourceRelease(unittest.TestCase):
         self.execute(executor)
         for node_id in ("3", "4"):
             self.prompt[node_id]["inputs"]["release_sources"] = False
-        self.execute(executor)
+
+        def inspect(cache):
+            self.assertIsNotNone(cache.get_local("1", 0))
+            self.assertIsNotNone(cache.get_local("1", 1))
+
+        self.execute(executor, inspect_cache=inspect)
         self.assertEqual(Source.calls, 4)
-        self.assertIsNotNone(executor.caches.outputs.get_local("1", 0))
-        self.assertIsNotNone(executor.caches.outputs.get_local("1", 1))
 
     def test_enabling_release_clears_inactive_lazy_variants(self):
         executor = execution.PromptExecutor(Server(), cache_type=execution.CacheType.RAM_PRESSURE,
@@ -202,8 +233,8 @@ class SourceRelease(unittest.TestCase):
     def test_downstream_exception_does_not_require_source_reload(self):
         executor = execution.PromptExecutor(Server(), cache_args={"ram": 1., "ram_inactive": 1.})
         with self.assertLogs(level="ERROR"), mock.patch.object(Consumer, "run", side_effect=RuntimeError("test failure")):
-            executor.execute(copy.deepcopy(self.prompt), str(uuid.uuid4()), execute_outputs=["5"])
-            self.assertFalse(executor.success)
+            run = executor.execute(copy.deepcopy(self.prompt), str(uuid.uuid4()), execute_outputs=["5"]) or executor
+            self.assertFalse(run.success)
         self.prompt["5"]["inputs"]["seed"] = 2
         self.execute(executor)
         self.assertEqual(Source.calls, 2)

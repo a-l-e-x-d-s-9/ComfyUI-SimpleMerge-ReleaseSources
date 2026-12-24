@@ -56,6 +56,7 @@ def clip(seed=0, dtype=torch.float32):
     result.tokenizer = TinyTokenizer()
     result.layer_idx = -2
     result.tokenizer_options = {"example": [1]}
+    result.tokenizer_metadata = {}
     result.use_clip_schedule = False
     result.apply_hooks_to_conds = None
     return result

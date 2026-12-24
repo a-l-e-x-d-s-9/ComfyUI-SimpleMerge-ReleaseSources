@@ -1,5 +1,9 @@
 # ComfyUI-SimpleMerge-ReleaseSources
 
+**Manager package** `comfyui-simplemerge-releasesources` · [License (GPL-3.0-or-later)](LICENSE)
+
+Keep release_sources off unless the compatible cache integration is installed. [Example API prompt](examples/merge.api.json) uses two replaceable checkpoint names.
+
 Two drop-in ComfyUI merges with a `release_sources` boolean:
 
 - **Model Merge Simple (Release Sources)** — `ModelMergeSimpleRelease`

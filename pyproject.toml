@@ -1,0 +1,16 @@
+[project]
+name = "comfyui-simplemerge-releasesources"
+version = "1.0.0"
+description = "Merge MODEL and CLIP weights with optional source cache release using a separate ComfyUI integration."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "alexds9" }]
+license = { file = "LICENSE" }
+dependencies = ["tokenizers", "transformers"]
+
+[project.urls]
+Repository = "https://github.com/a-l-e-x-d-s-9/ComfyUI-SimpleMerge-ReleaseSources"
+
+[tool.comfy]
+PublisherId = "alexds9"
+DisplayName = "SimpleMerge Release Sources"

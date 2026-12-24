@@ -1,0 +1,62 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "first.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "second.safetensors"
+    }
+  },
+  "3": {
+    "class_type": "ModelMergeSimpleRelease",
+    "inputs": {
+      "model1": [
+        "1",
+        0
+      ],
+      "model2": [
+        "2",
+        0
+      ],
+      "ratio": 0.5,
+      "release_sources": false
+    }
+  },
+  "4": {
+    "class_type": "CLIPMergeSimpleRelease",
+    "inputs": {
+      "clip1": [
+        "1",
+        1
+      ],
+      "clip2": [
+        "2",
+        1
+      ],
+      "ratio": 0.5,
+      "release_sources": false
+    }
+  },
+  "5": {
+    "class_type": "CheckpointSave",
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "clip": [
+        "4",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ],
+      "filename_prefix": "checkpoints/merged"
+    }
+  }
+}
